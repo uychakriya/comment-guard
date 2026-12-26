@@ -1,0 +1,35 @@
+{
+  "intent_zero_shot": {
+    "accuracy": 0.8,
+    "macro_f1": 0.7768,
+    "n": 60
+  },
+  "toxic_balanced_sample": {
+    "trained": {
+      "precision": 0.9078,
+      "recall": 0.8533,
+      "f1": 0.8797,
+      "n": 300
+    },
+    "zero_shot": {
+      "precision": 0.6048,
+      "recall": 0.8467,
+      "f1": 0.7056,
+      "n": 300
+    }
+  },
+  "spam_youtube_sample": {
+    "trained": {
+      "precision": 0.9433,
+      "recall": 0.9568,
+      "f1": 0.95,
+      "n": 300
+    },
+    "zero_shot": {
+      "precision": 0.44,
+      "recall": 0.1583,
+      "f1": 0.2328,
+      "n": 300
+    }
+  }
+}

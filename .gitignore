@@ -1,0 +1,41 @@
+data/
+__pycache__/
+
+# Python
+*.py[cod]
+.venv/
+venv/
+
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+credentials.json
+token.json
+
+# Local databases (contain real Facebook comments and names)
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Editor and system files
+.idea/
+.vscode/
+.DS_Store
+
+# Logs and app temporary files
+*.log
+.gradio/
+comments_scored_*.csv
+
+# Frontend
+node_modules/
+.next/
+*.tsbuildinfo
+
+# Personal Claude Code settings
+.claude/settings.local.json

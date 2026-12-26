@@ -1,0 +1,12 @@
+                       precision    recall  f1-score   support
+
+      buying interest      0.714     1.000     0.833        10
+            complaint      0.833     1.000     0.909        10
+         general chat      1.000     0.300     0.462        10
+order or refund issue      1.000     0.700     0.824        10
+               praise      0.714     1.000     0.833        10
+             question      0.800     0.800     0.800        10
+
+             accuracy                          0.800        60
+            macro avg      0.844     0.800     0.777        60
+         weighted avg      0.844     0.800     0.777        60
