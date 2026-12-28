@@ -30,7 +30,10 @@ token.json
 # Logs and app temporary files
 *.log
 .gradio/
-comments_scored_*.csv
+comments_scored*.csv
+
+# Zips of the project (can contain secrets)
+*.zip
 
 # Frontend
 node_modules/
