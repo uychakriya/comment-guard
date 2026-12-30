@@ -23,14 +23,16 @@ export default function PageStatus() {
   } else if (facebook?.page) {
     state = "good";
     title = facebook.page;
-    detail = facebook.last_check
+    detail = !facebook.post
+      ? "No post chosen"
+      : facebook.last_check
       ? `Checked at ${new Date(facebook.last_check).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
       : "Connected";
   }
   return (
-    <div className={`page-status ${state}`}>
+    <div className={`page-status ${state}`} title={`${title}. ${detail}`}>
       <i aria-hidden="true" />
-      <p>
+      <p className="side-text">
         <strong>{title}</strong>
         <span>{detail}</span>
       </p>

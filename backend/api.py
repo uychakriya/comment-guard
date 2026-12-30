@@ -63,6 +63,10 @@ class Decision(BaseModel):
     hidden: bool
 
 
+class PostCaption(BaseModel):
+    caption: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=65000)]
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -80,7 +84,7 @@ def analyze(req: AnalyzeRequest):
 
 @app.get("/inbox")
 def get_inbox():
-    """Every comment that was checked automatically, newest first."""
+    """The checked comments of the demo post and of the Facebook post being scanned, newest first."""
     return moderation.inbox()
 
 
@@ -96,10 +100,30 @@ def decide(comment_id: int, decision: Decision):
     return row
 
 
+@app.post("/facebook/post")
+def choose_post(req: PostCaption):
+    """Scan only the Page post with this caption."""
+    if not facebook.CONFIGURED:
+        raise HTTPException(400, "No Facebook Page is connected.")
+    try:
+        return moderation.choose_post(req.caption)
+    except facebook.PostNotFound as err:
+        raise HTTPException(404, str(err)) from err
+    except facebook.FacebookError as err:
+        raise HTTPException(502, str(err)) from err
+
+
+@app.post("/facebook/stop")
+def stop_scanning():
+    """Stop scanning. The checked comments stay saved, and come back with the same post."""
+    moderation.stop_scanning()
+    return {"post": None}
+
+
 @app.get("/demo")
 def demo_comments():
-    """The comments the public can see under the demo post."""
-    return {"comments": moderation.visible("demo")}
+    """The demo post's caption, and the comments the public can see under it."""
+    return {"caption": moderation.DEMO_CAPTION, "comments": moderation.visible("demo")}
 
 
 @app.post("/demo")

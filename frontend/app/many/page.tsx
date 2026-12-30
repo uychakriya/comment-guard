@@ -28,9 +28,10 @@ const SAMPLE = [
 
 const FILTERS = {
   all: { name: "All", test: () => true },
-  toxic: { name: "Toxic", test: (r: Result) => r.is_toxic },
+  toxic: { name: "Toxic", test: (r: Result) => r.is_toxic && !r.is_accusation },
+  scam: { name: "Scam", test: (r: Result) => r.is_accusation },
   spam: { name: "Spam", test: (r: Result) => r.is_spam },
-  ok: { name: "Looks OK", test: (r: Result) => !r.is_toxic && !r.is_spam },
+  ok: { name: "Safe", test: (r: Result) => !r.is_toxic && !r.is_spam },
 };
 type Filter = keyof typeof FILTERS;
 
@@ -43,11 +44,12 @@ function csvCell(value: string | number) {
 
 function download(results: Result[]) {
   const rows = [
-    ["comment", "toxic", "toxic score", "spam", "spam score", "intent"],
+    ["comment", "toxic", "toxic score", "scam", "spam", "spam score", "intent"],
     ...results.map((r) => [
       r.text,
-      r.is_toxic ? "yes" : "no",
+      FILTERS.toxic.test(r) ? "yes" : "no",
       Number(Math.max(...Object.values(r.toxic)).toFixed(3)),
+      r.is_accusation ? "yes" : "no",
       r.is_spam ? "yes" : "no",
       Number(r.spam.toFixed(3)),
       r.top_intent ?? "",
@@ -116,9 +118,10 @@ export default function ManyComments() {
 
   const count = (name: Filter) => results.filter(FILTERS[name].test).length;
   const toxic = count("toxic");
+  const scam = count("scam");
   const spam = count("spam");
   const ok = count("ok");
-  const both = toxic + spam + ok - results.length;
+  const both = toxic + scam + spam + ok - results.length;
   const visible = results.filter(FILTERS[filter].test);
 
   const intents: Record<string, number> = {};
@@ -214,7 +217,7 @@ export default function ManyComments() {
               {error && <p className="error">{error}</p>}
               {!busy && !error && results.length === 0 && (
                 <p className="hint">
-                  Add some comments and analyze them. You will see how many are toxic or spam, and
+                  Add some comments and analyze them. You will see how many are toxic, scam or spam, and
                   what people are asking for.
                 </p>
               )}
@@ -222,7 +225,7 @@ export default function ManyComments() {
             {results.length > 0 && (
               <>
                 <div className="mix" aria-hidden="true">
-                  <span className="toxic" style={{ flexGrow: toxic }} />
+                  <span className="toxic" style={{ flexGrow: toxic + scam }} />
                   <span className="spam" style={{ flexGrow: spam - both }} />
                   <span className="ok" style={{ flexGrow: ok }} />
                 </div>
@@ -230,14 +233,17 @@ export default function ManyComments() {
                   <li className="toxic">
                     <strong>{toxic}</strong> Toxic
                   </li>
+                  <li className="toxic">
+                    <strong>{scam}</strong> Scam
+                  </li>
                   <li className="spam">
                     <strong>{spam}</strong> Spam
                   </li>
                   <li className="ok">
-                    <strong>{ok}</strong> Looks OK
+                    <strong>{ok}</strong> Safe
                   </li>
                 </ul>
-                {both > 0 && <p className="hint">{both} counted in both toxic and spam.</p>}
+                {both > 0 && <p className="hint">{both} counted twice, because they are also spam.</p>}
                 {Object.keys(intents).length > 0 && (
                   <ScoreList title="What people want (without spam)" scores={intents} />
                 )}

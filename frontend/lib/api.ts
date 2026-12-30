@@ -6,6 +6,7 @@ export type Scores = Record<string, number>;
 export type Result = {
   text: string;
   is_toxic: boolean;
+  is_accusation: boolean;
   is_spam: boolean;
   has_khmer: boolean;
   top_intent: string | null;
@@ -83,23 +84,38 @@ export type ModeratedComment = {
   text: string;
   created_at: string;
   is_toxic: number;
+  is_accusation?: boolean; // missing until the backend is restarted
   is_spam: number;
   intent: string | null;
   hidden: number;
   reviewed: number;
   error: string | null;
 };
+export type Source = ModeratedComment["source"];
 export type Group = "review" | "reply" | "fine" | "done";
 export type Inbox = {
   comments: (ModeratedComment & { group: Group })[];
   facebook: {
     configured: boolean;
     page: string | null;
+    post: ChosenPost | null;
     last_check: string | null;
     error: string | null;
   };
 };
-export type PublicComment = { id: number; author: string; text: string };
+export type ChosenPost = {
+  id: string;
+  caption: string;
+  created_at: string | null;
+  found: number | null; // null until the first scan is done
+  scanned_at: string | null;
+};
+export type PublicComment = {
+  id: number;
+  author: string;
+  text: string;
+  created_at?: string; // missing until the backend is restarted
+};
 
 const postJson = <T>(path: string, body: unknown) =>
   request<T>(path, {
@@ -111,7 +127,9 @@ const postJson = <T>(path: string, body: unknown) =>
 export const getInbox = () => request<Inbox>("/inbox");
 export const decide = (id: number, hidden: boolean) =>
   postJson<ModeratedComment>(`/inbox/${id}`, { hidden });
-export const getDemo = () => request<{ comments: PublicComment[] }>("/demo");
+export const choosePost = (caption: string) => postJson<ChosenPost>("/facebook/post", { caption });
+export const stopScanning = () => postJson<{ post: null }>("/facebook/stop", {});
+export const getDemo = () => request<{ caption: string; comments: PublicComment[] }>("/demo");
 export const postDemo = (author: string, text: string) =>
   postJson<ModeratedComment>("/demo", { author, text });
 

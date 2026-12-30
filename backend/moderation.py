@@ -13,11 +13,22 @@ import scoring
 
 log = logging.getLogger("uvicorn.error")
 DB = Path(os.getenv("MODERATION_DB", Path(__file__).resolve().parent / "data" / "moderation.db"))
-CHECK_EVERY = 15  # seconds between looks at the Facebook Page
+CHECK_EVERY = 15  # seconds between looks at the chosen Facebook post
 REPLY_INTENTS = ("question", "order or refund issue", "complaint", "buying interest")
+DEMO_CAPTION = (
+    "New blouses just arrived! 🌼\n"
+    "From $10, sizes S to XL. Which one is your favourite? Comment below! 💛"
+)
 
-facebook_status = {"configured": facebook.CONFIGURED, "page": None, "last_check": None, "error": None}
+facebook_status = {
+    "configured": facebook.CONFIGURED,
+    "page": None,
+    "post": None,  # the only post that is scanned; empty until the admin chooses one
+    "last_check": None,
+    "error": None,
+}
 stop = Event()
+wake = Event()
 
 
 def query(sql, args=()):
@@ -33,6 +44,7 @@ def create_table():
             id INTEGER PRIMARY KEY,
             source TEXT NOT NULL,          -- facebook or demo
             external_id TEXT UNIQUE,       -- the comment's id on Facebook
+            post_id TEXT,                  -- the Facebook post it was written on
             author TEXT NOT NULL,
             text TEXT NOT NULL,
             created_at TEXT NOT NULL,
@@ -44,13 +56,21 @@ def create_table():
             error TEXT
         )"""
     )
+    # Databases made before posts could be chosen do not have this column yet.
+    if "post_id" not in [column["name"] for column in query("PRAGMA table_info(comments)")]:
+        query("ALTER TABLE comments ADD COLUMN post_id TEXT")
 
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def add_comment(source, author, text, external_id=None):
+def with_label(row):
+    """Adds is_accusation, so the pages can say "Scam" instead of "Toxic"."""
+    return {**row, "is_accusation": scoring.is_accusation(row["text"])}
+
+
+def add_comment(source, author, text, external_id=None, post_id=None):
     """Scores a new comment, hides it if it is toxic or spam, and saves it."""
     result = scoring.score_one(text)
     hide = result["is_toxic"] or result["is_spam"]
@@ -62,13 +82,13 @@ def add_comment(source, author, text, external_id=None):
                 facebook.set_hidden(external_id, True)
             except facebook.FacebookError as err:
                 hide, error = False, str(err)
-    return query(
+    return with_label(query(
         """INSERT INTO comments
-           (source, external_id, author, text, created_at, is_toxic, is_spam, intent, hidden, error)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *""",
-        (source, external_id, author, text, now(), result["is_toxic"], result["is_spam"],
+           (source, external_id, post_id, author, text, created_at, is_toxic, is_spam, intent, hidden, error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *""",
+        (source, external_id, post_id, author, text, now(), result["is_toxic"], result["is_spam"],
          result["top_intent"], hide, error),
-    )[0]
+    )[0])
 
 
 def decide(comment_id, hidden):
@@ -78,10 +98,10 @@ def decide(comment_id, hidden):
         return None
     if rows[0]["source"] == "facebook" and bool(rows[0]["hidden"]) != hidden:
         facebook.set_hidden(rows[0]["external_id"], hidden)
-    return query(
+    return with_label(query(
         "UPDATE comments SET hidden = ?, reviewed = 1, error = NULL WHERE id = ? RETURNING *",
         (hidden, comment_id),
-    )[0]
+    )[0])
 
 
 def group(row):
@@ -93,30 +113,61 @@ def group(row):
 
 
 def inbox():
-    rows = query("SELECT * FROM comments ORDER BY id DESC LIMIT 500")
-    return {"comments": [{**r, "group": group(r)} for r in rows], "facebook": facebook_status}
+    """The comments of the demo post, and of the Facebook post being scanned. Each page shows one source."""
+    post = facebook_status["post"]
+    newest = "ORDER BY id DESC LIMIT 500"
+    rows = query(f"SELECT * FROM comments WHERE source = 'demo' {newest}")
+    if post:
+        rows += query(
+            f"SELECT * FROM comments WHERE source = 'facebook' AND post_id = ? {newest}", (post["id"],)
+        )
+    return {"comments": [{**with_label(r), "group": group(r)} for r in rows], "facebook": facebook_status}
 
 
 def visible(source):
     """What the public sees under the demo post."""
     return query(
-        "SELECT id, author, text FROM comments WHERE source = ? AND hidden = 0 ORDER BY id DESC LIMIT 50",
+        "SELECT id, author, text, created_at FROM comments WHERE source = ? AND hidden = 0 ORDER BY id DESC LIMIT 50",
         (source,),
     )
+
+
+def choose_post(caption):
+    """Starts scanning the one post with this caption, instead of any post chosen before."""
+    post = facebook.find_post(caption)
+    facebook_status["post"] = {**post, "found": None, "scanned_at": None}
+    wake.set()  # scan now, not at the next check
+    return facebook_status["post"]
+
+
+def stop_scanning():
+    facebook_status["post"] = None
 
 
 def check_facebook():
     if facebook_status["page"] is None:
         facebook_status["page"] = facebook.page_name()
-    found = facebook.recent_comments()
+    post = facebook_status["post"]
+    if post is None:  # nothing is scanned until the admin chooses a post
+        return
+    found = facebook.post_comments(post["id"])
+    for item in found:  # comments saved before their post was stored
+        query(
+            "UPDATE comments SET post_id = ? WHERE external_id = ? AND post_id IS NULL",
+            (post["id"], item["id"]),
+        )
     known = {r["external_id"] for r in query("SELECT external_id FROM comments WHERE external_id IS NOT NULL")}
     for item in reversed(found):  # oldest first
-        if item["id"] not in known and not stop.is_set():
-            add_comment("facebook", item["author"], item["text"][:5000], item["id"])
+        if stop.is_set() or facebook_status["post"] is not post:
+            return  # the admin stopped, or chose another post
+        if item["id"] not in known:
+            add_comment("facebook", item["author"], item["text"][:5000], item["id"], post["id"])
+    post.update(found=len(found), scanned_at=now())
 
 
 def watch_facebook():
     while not stop.is_set():
+        wake.clear()
         try:
             check_facebook()
             facebook_status["error"] = None
@@ -126,7 +177,7 @@ def watch_facebook():
             log.exception("Checking Facebook failed")
             facebook_status["error"] = "Something went wrong. See the backend Terminal."
         facebook_status["last_check"] = now()
-        stop.wait(CHECK_EVERY)
+        wake.wait(CHECK_EVERY)
 
 
 def start():

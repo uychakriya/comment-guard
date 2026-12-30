@@ -1,9 +1,11 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import Avatar from "@/components/Avatar";
 import Hero from "@/components/Hero";
+import Icon from "@/components/Icon";
 import { useInbox } from "@/components/InboxProvider";
 import Verdict from "@/components/Verdict";
 import {
@@ -22,26 +24,51 @@ const TRY = [
   { name: "An insult", text: "you are so stupid, nobody wants you here" },
 ];
 
+const PHOTOS = [
+  { src: "/demo/blue-check-shirt.jpg", alt: "Light blue checked short-sleeve shirt" },
+  { src: "/demo/yellow-gingham-top.jpg", alt: "Yellow gingham top with a round collar" },
+  { src: "/demo/blue-stripe-blouse.jpg", alt: "Blue striped blouse with a wide lace-edged collar" },
+  { src: "/demo/grey-check-top.jpg", alt: "Grey and white checked top with puff sleeves" },
+  { src: "/demo/floral-blouse.jpg", alt: "Blue-grey floral blouse with a ruffled collar" },
+  { src: "/demo/brown-plaid-shirt.jpg", alt: "Dark brown plaid short-sleeve shirt" },
+];
+
+/** Short times, the way Facebook writes them: 5m, 2h, 3d. */
+function ago(iso: string) {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / (24 * 60))}d`;
+}
+
 export default function DemoPost() {
-  const { reload } = useInbox();
+  const { inbox, reload } = useInbox();
+  const [caption, setCaption] = useState("");
   const [comments, setComments] = useState<PublicComment[]>([]);
   const [author, setAuthor] = useState("Dara");
   const [text, setText] = useState("");
+  const [liked, setLiked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [last, setLast] = useState<ModeratedComment | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
 
+  // Runs again each time the inbox refreshes, so the admin's decisions show up here too.
   useEffect(() => {
     let current = true;
     getDemo().then(
-      (data) => current && setComments(data.comments),
+      (data) => {
+        if (!current) return;
+        setCaption(data.caption);
+        setComments(data.comments);
+      },
       (err) => current && setError(errorText(err)),
     );
     return () => {
       current = false;
     };
-  }, []);
+  }, [inbox]);
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,46 +103,107 @@ export default function DemoPost() {
             </p>
           </div>
           <p className="post-text">
-            New summer dresses just arrived! From $10, sizes S to XL. Comment to order. 👗
+            {caption}
           </p>
-          <div className="krama photo" aria-hidden="true">
-            <svg viewBox="0 0 120 150">
-              <path d="M42 6v20l-8 12 10 26L14 140q46 14 92 0L76 64l10-26-8-12V6h-6v18q-12 12-24 0V6z" />
-              <path className="belt" d="M44 64h32l2.5 7h-37z" />
-            </svg>
+          <ul className="photos">
+            {PHOTOS.map((photo) => (
+              <li key={photo.src}>
+                <Image src={photo.src} alt={photo.alt} fill sizes="(max-width: 700px) 33vw, 240px" />
+              </li>
+            ))}
+          </ul>
+          <div className="post-counts">
+            {liked && (
+              <p>
+                <span className="like-dot">
+                  <Icon name="like" />
+                </span>
+                You
+              </p>
+            )}
+            <h2>
+              {comments.length} public {comments.length === 1 ? "comment" : "comments"}
+            </h2>
           </div>
-          <h2>
-            {comments.length} public {comments.length === 1 ? "comment" : "comments"}
-          </h2>
-          {comments.length > 0 && (
+          <div className="post-actions">
+            <button type="button" aria-pressed={liked} onClick={() => setLiked(!liked)}>
+              <Icon name="like" />
+              Like
+            </button>
+            <button type="button" onClick={() => box.current?.focus()}>
+              <Icon name="comment" />
+              Comment
+            </button>
+          </div>
+          {(comments.length > 0 || busy) && (
             <ul className="thread">
+              {busy && (
+                <li className="pending">
+                  <Avatar name={author} />
+                  <div>
+                    <div className="bubble">
+                      <strong>{author}</strong>
+                      <p>{text}</p>
+                    </div>
+                    <span className="when">The AI is checking…</span>
+                  </div>
+                </li>
+              )}
               {comments.map((c) => (
                 <li key={c.id}>
                   <Avatar name={c.author} />
                   <div>
-                    <strong>{c.author}</strong>
-                    <p>{c.text}</p>
+                    <div className="bubble">
+                      <strong>{c.author}</strong>
+                      <p>{c.text}</p>
+                    </div>
+                    {c.created_at && (
+                      <time className="when" dateTime={c.created_at}>
+                        {ago(c.created_at)}
+                      </time>
+                    )}
                   </div>
                 </li>
               ))}
             </ul>
           )}
+          <form className="composer" onSubmit={submit}>
+            <Avatar name={author} />
+            <div className="composer-box">
+              <textarea
+                ref={box}
+                rows={1}
+                maxLength={5000}
+                aria-label="Your comment"
+                placeholder={`Comment as ${author.trim() || "…"}`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter sends, Shift+Enter starts a new line, as on Facebook.
+                  if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                  e.preventDefault();
+                  if (text.trim() && author.trim()) e.currentTarget.form?.requestSubmit();
+                }}
+                disabled={busy}
+              />
+              <button
+                aria-label="Post comment"
+                title="Post comment"
+                disabled={busy || !text.trim() || !author.trim()}
+              >
+                <Icon name="send" />
+              </button>
+            </div>
+            {(last || error) && !busy && (
+              <p className="composer-note">
+                {error || (last?.hidden ? "The AI hid your comment." : "Your comment is public.")}
+              </p>
+            )}
+          </form>
         </article>
 
         <div className="stack">
-          <form className="panel" onSubmit={submit}>
-            <div className="field">
-              <label htmlFor="text">Your comment</label>
-              <textarea
-                id="text"
-                ref={box}
-                rows={3}
-                maxLength={5000}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                disabled={busy}
-              />
-            </div>
+          <section className="panel tools" aria-label="Test tools">
             <div className="examples">
               <h3>Fill in an example</h3>
               <ul>
@@ -145,10 +233,7 @@ export default function DemoPost() {
                 disabled={busy}
               />
             </div>
-            <button className="primary" disabled={busy || !text.trim() || !author.trim()}>
-              {busy ? "Checking…" : "Post comment"}
-            </button>
-          </form>
+          </section>
 
           <section className="panel" aria-live="polite">
             <h2>What the AI did</h2>
@@ -168,9 +253,10 @@ export default function DemoPost() {
                   </p>
                   <p>
                     {last.hidden
-                      ? "Hidden from the public. You can review it in the "
-                      : `Shown to everyone. Intent: ${last.intent ? label(last.intent).toLowerCase() : "not checked"}. It is also in the `}
-                    <Link href="/inbox">inbox</Link>.
+                      ? "Hidden from the public. "
+                      : `Shown to everyone. Intent: ${last.intent ? label(last.intent).toLowerCase() : "not checked"}. `}
+                    {last.hidden ? "You can review it in the " : "It is also in the "}
+                    <Link href="/inbox/demo">demo inbox</Link>.
                   </p>
                 </div>
               </>

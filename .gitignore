@@ -42,3 +42,6 @@ node_modules/
 
 # Personal Claude Code settings
 .claude/settings.local.json
+
+# Demo recordings (kept on this computer only)
+demo/*.mp4

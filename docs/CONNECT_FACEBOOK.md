@@ -53,12 +53,16 @@ backend.
    ```
 
 5. Paste the three values when it asks, and choose your test Page.
-6. Restart the backend, then open http://localhost:3000/inbox. It should show the Page's name.
+6. Restart the backend, then open http://localhost:3000/inbox/facebook. It should show the Page's name.
+7. Copy the caption of the post you want to check, paste it in the Facebook inbox, and press
+   **Scan this post**. No other post is scanned. Choose the post again after a restart.
+   The Facebook inbox lists and counts only this post. It is empty after **Stop scanning**, and the
+   comments come back when you scan the same post again.
 
 **Keep secrets safe.** Never put the app secret or a token in a chat, a screenshot, a slide or
 GitHub. The Page token is saved in `backend/.env`, which git ignores.
 
-When connected, the backend also checks comments already on the Page's 10 latest posts. To only
+Comments already on the chosen post are checked too (the newest 50). To only
 flag comments and never hide them automatically, set `FB_AUTO_HIDE=false` in `backend/.env` and
 restart the backend.
 
@@ -78,7 +82,7 @@ restart the backend.
 because of the word "hole". Open the Inbox and press **Show it again**. This is why a
 person still reviews what the AI flags.
 
-New comments are checked every 15 seconds. To confirm that one is hidden, look at the post from
+New comments on the chosen post are checked every 15 seconds. To confirm that one is hidden, look at the post from
 an account that is **not** the comment's author or their friend: Facebook still shows a hidden
 comment to those people.
 
@@ -89,5 +93,5 @@ comment to those people.
 | Inbox says "not connected" | Run `facebook_setup.py`, then restart the backend |
 | "No Pages found" | Generate the token again and tick your test Page |
 | "Permissions error" on hiding | Check the four permissions, and that the comment is not from a Page admin |
-| A comment never appears | Its author needs a role on the app; stickers and photos are skipped |
+| A comment never appears | Check that its post is the one being scanned. Its author needs a role on the app; stickers and photos are skipped |
 | Token expired | Repeat Part 3 |

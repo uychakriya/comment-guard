@@ -25,6 +25,8 @@ function explain({ cutoffs, results: [result] }: Analysis) {
   const types = Object.keys(result.toxic).filter((k) => result.toxic[k] >= cutoffs.toxic[k]);
   if (types.length > 0) {
     reasons.push(`Passed the cut-off for ${types.map((t) => label(t).toLowerCase()).join(", ")}.`);
+  } else if (result.is_accusation) {
+    reasons.push("A fixed rule flags short comments that only call the shop a scam or a fake.");
   } else if (result.is_toxic) {
     reasons.push("The multilingual check reads it as toxic.");
   }

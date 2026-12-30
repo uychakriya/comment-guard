@@ -8,6 +8,33 @@ import { errorText, getMetrics, label, type Metric, type Metrics } from "@/lib/a
 
 const two = (n: number) => n.toFixed(2);
 
+type HeadlineProps = {
+  name: string;
+  tone: "toxic" | "spam" | "intent";
+  score: number;
+  children: React.ReactNode;
+};
+
+/** One main score, with a ring that is full at 1.00. */
+function Headline({ name, tone, score, children }: HeadlineProps) {
+  return (
+    <div className={`panel ${tone}`}>
+      <div>
+        <h2>{name}</h2>
+        <strong>{two(score)}</strong>
+      </div>
+      <div className="ring" aria-hidden="true">
+        <svg viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="43" />
+          <circle cx="50" cy="50" r="43" pathLength={100} strokeDasharray={`${score * 100} 100`} />
+        </svg>
+        <Icon name={tone} />
+      </div>
+      <p>{children}</p>
+    </div>
+  );
+}
+
 function MetricTable({ first, rows }: { first: string; rows: [string, Metric][] }) {
   return (
     <div className="table-wrap">
@@ -74,31 +101,16 @@ export default function ModelResults() {
         {!metrics && !error && <p className="panel hint">Loading results…</p>}
         {metrics && youtube && intent && mainToxic && (
           <>
-            <section className="panel headline" aria-label="Main scores">
-              <div className="toxic">
-                <h2>
-                  <Icon name="toxic" />
-                  Toxic
-                </h2>
-                <strong>{two(mainToxic.f1)}</strong>
-                <p>F1 on {mainToxic.test_size.toLocaleString("en-US")} Wikipedia comments</p>
-              </div>
-              <div className="spam">
-                <h2>
-                  <Icon name="spam" />
-                  Spam
-                </h2>
-                <strong>{two(youtube.f1)}</strong>
-                <p>F1 on {youtube.test_size} YouTube comments</p>
-              </div>
-              <div className="intent">
-                <h2>
-                  <Icon name="intent" />
-                  Intent
-                </h2>
-                <strong>{two(intent.accuracy)}</strong>
-                <p>Accuracy on {intent.n} hand-labeled comments</p>
-              </div>
+            <section className="headline" aria-label="Main scores">
+              <Headline name="Toxic" tone="toxic" score={mainToxic.f1}>
+                F1 on {mainToxic.test_size.toLocaleString("en-US")} Wikipedia comments
+              </Headline>
+              <Headline name="Spam" tone="spam" score={youtube.f1}>
+                F1 on {youtube.test_size} YouTube comments
+              </Headline>
+              <Headline name="Intent" tone="intent" score={intent.accuracy}>
+                Accuracy on {intent.n} hand-labeled comments
+              </Headline>
             </section>
 
             <section className="panel">
